@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+
+{% block title %}Live Stream - Helmet Detection{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <h1 class="mb-1"><i class="fas fa-video"></i> Live Helmet Detection Stream</h1>
+            <p class="text-muted">Real-time helmet detection from your webcam</p>
+        </div>
+    </div>
+
+    <!-- Stream Container (full screen) -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="fas fa-camera"></i> Live Feed (Full Screen)</h5>
+                    <button class="btn btn-light btn-sm" id="fullscreen-btn"><i class="fas fa-expand"></i> Fullscreen</button>
+                </div>
+                <div class="card-body p-0 position-relative">
+                    <div class="video-container full-height">
+                        <img id="video-stream" src="{{ url_for('video_feed') }}" class="img-fluid w-100" alt="Live Stream">
+                        <div class="stream-overlay p-3">
+                            <div class="overlay-item"><strong>Status:</strong> <span id="status-text">Initializing...</span></div>
+                            <div class="overlay-item"><strong>Confidence:</strong> <span id="confidence">-</span></div>
+                            <div class="overlay-item"><strong>FPS:</strong> <span id="fps">-</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card section-panel">
+                <div class="card-body d-flex flex-wrap gap-2 justify-content-center">
+                    <button class="btn btn-success section-gradient-btn" id="start-btn">
+                        <i class="fas fa-play"></i> Start Stream
+                    </button>
+                    <button class="btn btn-danger section-gradient-btn" id="stop-btn" disabled>
+                        <i class="fas fa-stop"></i> Stop Stream
+                    </button>
+                    <button class="btn btn-info section-gradient-btn" id="capture-btn">
+                        <i class="fas fa-camera"></i> Capture Frame
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Instructions -->
+    <div class="row">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-question-circle"></i> Instructions</h5>
+                </div>
+                <div class="card-body">
+                    <ul class="list-unstyled">
+                        <li class="mb-2"><i class="fas fa-check text-success me-2"></i> Ensure your webcam is connected and accessible</li>
+                        <li class="mb-2"><i class="fas fa-check text-success me-2"></i> Position yourself in front of the camera</li>
+                        <li class="mb-2"><i class="fas fa-check text-success me-2"></i> The system will automatically detect helmets in real-time</li>
+                        <li class="mb-2"><i class="fas fa-check text-success me-2"></i> Green boxes indicate helmet detection, red boxes indicate no helmet</li>
+                        <li class="mb-0"><i class="fas fa-check text-success me-2"></i> Use the capture button to save a frame for your records</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.video-container {
+    position: relative;
+    background: #000;
+    min-height: 82vh;
+    max-height: 82vh;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.video-container.full-height #video-stream {
+    width: 100%;
+    height: auto;
+    max-height: 82vh;
+}
+
+.stream-overlay {
+    position: absolute;
+    z-index: 20;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    background: rgba(7, 12, 26, 0.5);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.9rem;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.overlay-item {
+    font-weight: 600;
+}
+
+#video-stream {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.status-indicator {
+    font-family: monospace;
+}
+
+.status-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background-color: #ffc107;
+    animation: pulse 2s infinite;
+}
+
+.status-dot.active {
+    background-color: #28a745;
+}
+
+.status-dot.error {
+    background-color: #dc3545;
+}
+
+@keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.5; }
+    100% { opacity: 1; }
+}
+
+.stats-card {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border-radius: 10px;
+    padding: 20px;
+    color: white;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.stats-card.success {
+    background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+}
+
+.stats-card.danger {
+    background: linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%);
+}
+
+.stats-icon {
+    font-size: 2rem;
+    margin-bottom: 10px;
+}
+
+.stats-value {
+    font-size: 2rem;
+    font-weight: bold;
+    margin: 0;
+}
+
+.stats-label {
+    margin: 0;
+    opacity: 0.9;
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    let streamActive = false;
+    let lastDetection = '-';
+    let lastConfidence = '-';
+    let frameCount = 0;
+    let startTime = Date.now();
+
+    // Update status
+    function updateStatus(status, text) {
+        const dot = $('#status-dot');
+        if (dot.length) {
+            dot.removeClass('active error');
+            if (status === 'active') {
+                dot.addClass('active');
+            } else if (status === 'error') {
+                dot.addClass('error');
+            }
+        }
+        $('#status-text').text(text);
+    }
+
+    // Update FPS
+    function updateFPS() {
+        const now = Date.now();
+        const elapsed = (now - startTime) / 1000;
+        const fps = frameCount / elapsed;
+        $('#fps').text(fps.toFixed(1) + ' FPS');
+    }
+
+    // Start stream
+    $('#start-btn').click(function() {
+        streamActive = true;
+        $(this).prop('disabled', true);
+        $('#stop-btn').prop('disabled', false);
+        updateStatus('active', 'Streaming...');
+        $('#video-stream').show();
+        startTime = Date.now();
+        frameCount = 0;
+    });
+
+    // Stop stream
+    $('#stop-btn').click(function() {
+        streamActive = false;
+        $(this).prop('disabled', true);
+        $('#start-btn').prop('disabled', false);
+        updateStatus('', 'Stopped');
+        $('#video-stream').hide();
+    });
+
+    // Capture frame
+    $('#capture-btn').click(function() {
+        if (!streamActive) {
+            alert('Please start the stream first');
+            return;
+        }
+
+        // Create a temporary canvas to capture the current frame
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        const img = document.getElementById('video-stream');
+
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        ctx.drawImage(img, 0, 0);
+
+        // Convert to blob and download
+        canvas.toBlob(function(blob) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `helmet_detection_${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        });
+    });
+
+    // Monitor stream health
+    $('#video-stream').on('load', function() {
+        if (streamActive) {
+            frameCount++;
+            if (frameCount % 30 === 0) { // Update FPS every 30 frames
+                updateFPS();
+            }
+        }
+    });
+
+    $('#video-stream').on('error', function() {
+        updateStatus('error', 'Stream Error');
+        streamActive = false;
+        $('#start-btn').prop('disabled', false);
+        $('#stop-btn').prop('disabled', true);
+    });
+
+    // Fullscreen toggle
+    $('#fullscreen-btn').click(function() {
+        const container = document.querySelector('.video-container');
+        if (!document.fullscreenElement) {
+            container.requestFullscreen().catch(err => {
+                alert(`Fullscreen error: ${err.message}`);
+            });
+        } else {
+            document.exitFullscreen();
+        }
+    });
+
+    // Initialize
+    updateStatus('', 'Ready');
+    $('#video-stream').hide();
+});
+</script>
+{% endblock %}

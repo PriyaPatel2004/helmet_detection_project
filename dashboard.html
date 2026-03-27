@@ -1,0 +1,572 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Helmet Detection{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="hero-banner mb-4">
+        <div class="row align-items-center">
+            <div class="col-md-8">
+                <h2>Welcome, {{ current_user.full_name or current_user.username }}!</h2>
+                <p class="mb-1">Smart helmet safety detection dashboard with live camera, image/video upload, and instant analytics.</p>
+                <p class="mb-0"><strong>Last login:</strong> {{ current_user.last_login.strftime('%Y-%m-%d %H:%M:%S') if current_user.last_login else 'Never' }}</p>
+            </div>
+            <div class="col-md-4 text-md-end mt-3 mt-md-0">
+                <span class="badge bg-light text-dark px-4 py-2" style="font-size:0.9rem;letter-spacing:0.4px;">{{ stats.total_detections }} Total Detections</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="section-panel">
+        <div class="section-title">Live Overview</div>
+        <div class="section-subtitle">Quick summary of system performance and recent helmet safety status</div>
+        <div class="row mb-4">
+            <div class="col-md-4">
+                <div class="stats-card">
+                    <div class="stats-icon">
+                        <i class="fas fa-chart-line"></i>
+                    </div>
+                <div class="stats-info">
+                    <p class="stats-label">Total Detections</p>
+                    <p class="stats-value">{{ stats.total_detections }}</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stats-card success">
+                <div class="stats-icon">
+                    <i class="fas fa-check-circle"></i>
+                </div>
+                <div class="stats-info">
+                    <p class="stats-label">Helmet Detected</p>
+                    <p class="stats-value">{{ stats.helmet_detections }}</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stats-card danger">
+                <div class="stats-icon">
+                    <i class="fas fa-times-circle"></i>
+                </div>
+                <div class="stats-info">
+                    <p class="stats-label">No Helmet Detected</p>
+                    <p class="stats-value">{{ stats.no_helmet_detections }}</p>
+                </div>
+            </div>
+        </div>
+    <!-- Quick Actions -->
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-body text-center">
+                    <h5 class="mb-3">Quick Actions</h5>
+                    <div class="d-flex justify-content-center gap-3">
+                        <a href="{{ url_for('stream') }}" class="btn btn-primary btn-lg">
+                            <i class="fas fa-video"></i> Start Live Stream
+                        </a>
+                        <button class="btn btn-success btn-lg" onclick="startWebcam()">
+                            <i class="fas fa-camera"></i> Webcam Detection
+                        </button>
+                        <button class="btn btn-info btn-lg" onclick="document.getElementById('imageInput').click()">
+                            <i class="fas fa-image"></i> Upload Image
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Detection Area -->
+    <div class="row">
+        <!-- Webcam Detection -->
+        <div class="col-md-6 mb-4">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <i class="fas fa-camera"></i> Webcam Detection
+                </div>
+                <div class="card-body">
+                    <div class="webcam-container mb-3">
+                        <video id="webcam" width="100%" playsinline autoplay muted></video>
+                        <canvas id="webcamCanvas" style="display: none;"></canvas>
+                    </div>
+                    <div class="mb-3">
+                        <button id="startWebcam" class="btn btn-success w-100 mb-2">
+                            <i class="fas fa-play"></i> Start Webcam
+                        </button>
+                        <button id="stopWebcam" class="btn btn-danger w-100 d-none">
+                            <i class="fas fa-stop"></i> Stop Webcam
+                        </button>
+                    </div>
+                    <button id="captureFrame" class="btn btn-info w-100 d-none" onclick="captureWebcamFrame()">
+                        <i class="fas fa-screenshot"></i> Detect Frame
+                    </button>
+                    <div id="webcamResult" class="mt-3 d-none">
+                        <p class="font-weight-bold" id="webcamResultText"></p>
+                        <img id="webcamResultImage" src="" alt="Detection Result" class="img-fluid mt-2">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Image Upload Detection -->
+        <div class="col-md-6 mb-4">
+            <div class="card">
+                <div class="card-header bg-info text-white">
+                    <i class="fas fa-image"></i> Image Upload Detection
+                </div>
+                <div class="card-body">
+                    <div class="upload-area mb-3" id="uploadArea">
+                        <i class="fas fa-cloud-upload-alt fa-3x mb-3"></i>
+                        <p>Drag and drop your image here or click to browse</p>
+                        <input type="file" id="imageInput" class="d-none" accept="image/*">
+                    </div>
+                    <div id="imagePreview" class="mb-3 d-none">
+                        <img id="previewImage" src="" alt="Preview" class="img-fluid">
+                    </div>
+                    <button id="detectImage" class="btn btn-warning w-100 d-none">
+                        <i class="fas fa-search"></i> Detect Helmet
+                    </button>
+                    <div id="imageResult" class="mt-3 d-none">
+                        <p class="font-weight-bold" id="imageResultText"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Video Upload Detection -->
+    <div class="section-panel">
+        <div class="section-title">Video + Upload Detection</div>
+        <div class="section-subtitle">Analyze recorded video and image submissions with precision counting and statistics</div>
+        <div class="row mb-4">
+            <div class="col-md-12">
+                <div class="card">
+                    <div class="card-header bg-success text-white">
+                        <i class="fas fa-video"></i> Video Upload Detection
+                    </div>
+                <div class="card-body">
+                    <div class="upload-area mb-3" id="videoUploadArea">
+                        <i class="fas fa-film fa-3x mb-3"></i>
+                        <p>Drag and drop your video here or click to browse</p>
+                        <small class="text-muted">Supported formats: MP4, AVI, MOV, MKV (max 500MB)</small>
+                        <input type="file" id="videoInput" class="d-none" accept="video/*">
+                    </div>
+                    <div id="videoPreview" class="mb-3 d-none">
+                        <video id="videoElement" controls class="w-100" style="max-height: 300px;">
+                            <source id="videoSource" src="" type="video/mp4">
+                            Your browser does not support the video tag.
+                        </video>
+                    </div>
+                    <button id="detectVideo" class="btn btn-primary w-100 d-none">
+                        <i class="fas fa-play-circle"></i> Analyze Video
+                    </button>
+                    <div id="videoResult" class="mt-3 d-none">
+                        <div id="videoResultContent"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detection History -->
+    <div class="row mt-4">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header bg-dark text-white">
+                    <i class="fas fa-history"></i> Recent Detections
+                </div>
+                <div class="card-body">
+                    {% if detections %}
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Type</th>
+                                    <th>Result</th>
+                                    <th>Confidence</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for detection in detections %}
+                                <tr>
+                                    <td>
+                                        {% if detection.detection_type == 'webcam' %}
+                                        <span class="badge bg-info">Webcam</span>
+                                        {% else %}
+                                        <span class="badge bg-secondary">Upload</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if detection.result == 'helmet' %}
+                                        <span class="badge bg-success">Helmet Detected</span>
+                                        {% else %}
+                                        <span class="badge bg-danger">No Helmet</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ "%.2f" | format(detection.confidence * 100) }}%</td>
+                                    <td>{{ detection.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="text-muted text-center py-4">No detections yet. Start detecting!</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsmpeg/0.2.0/jsmpeg.min.js"></script>
+<script>
+    let stream = null;
+    let currentFileName = '';
+
+    // Webcam functionality
+    document.getElementById('startWebcam').addEventListener('click', async function() {
+        try {
+            // Check if browser supports getUserMedia
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('Your browser does not support webcam access. Please use a modern browser like Chrome, Firefox, or Edge.');
+                return;
+            }
+            
+            // Request camera access with better error handling
+            const constraints = {
+                video: {
+                    width: { ideal: 640 },
+                    height: { ideal: 480 }
+                },
+                audio: false
+            };
+            
+            stream = await navigator.mediaDevices.getUserMedia(constraints);
+            document.getElementById('webcam').srcObject = stream;
+            document.getElementById('startWebcam').classList.add('d-none');
+            document.getElementById('stopWebcam').classList.remove('d-none');
+            document.getElementById('captureFrame').classList.remove('d-none');
+            console.log('[INFO] Webcam started successfully');
+        } catch (error) {
+            console.error('[ERROR] Webcam error:', error);
+            
+            let errorMessage = 'Error accessing webcam: ' + error.name;
+            
+            if (error.name === 'NotAllowedError') {
+                errorMessage = 'Webcam access was denied. Please check browser permissions:\n\n1. Click the camera icon in your address bar\n2. Select "Allow" for this website\n3. Refresh and try again';
+            } else if (error.name === 'NotFoundError') {
+                errorMessage = 'No camera device found on your system. Please check that:\n1. Your camera is connected\n2. No other application is using it';
+            } else if (error.name === 'NotReadableError') {
+                errorMessage = 'Camera is already in use by another application. Please close it and try again.';
+            } else if (error.name === 'SecurityError') {
+                errorMessage = 'Webcam access is blocked by your browser security settings. This site must be accessed over HTTPS for webcam access.';
+            }
+            
+            alert(errorMessage);
+        }
+    });
+
+    document.getElementById('stopWebcam').addEventListener('click', function() {
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            stream = null;
+        }
+        document.getElementById('webcam').srcObject = null;
+        document.getElementById('startWebcam').classList.remove('d-none');
+        document.getElementById('stopWebcam').classList.add('d-none');
+        document.getElementById('captureFrame').classList.add('d-none');
+    });
+
+    async function captureWebcamFrame() {
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('webcamCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0);
+        
+        const frameData = canvas.toDataURL('image/jpeg');
+        const resultDiv = document.getElementById('webcamResult');
+        const resultText = document.getElementById('webcamResultText');
+        const resultImage = document.getElementById('webcamResultImage');
+        
+        resultText.innerHTML = '<i class="fas fa-spin fa-spinner"></i> Detecting...';
+        resultDiv.classList.remove('d-none');
+        
+        try {
+            const response = await fetch('{{ url_for("detect_webcam") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ frame: frameData })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                const color = data.result === 'helmet' ? '#28a745' : '#dc3545';
+                resultText.innerHTML = `
+                    <span style="color: ${color};">
+                        <i class="fas ${data.result === 'helmet' ? 'fa-check-circle' : 'fa-times-circle'}"></i>
+                        ${data.message} (${(data.confidence * 100).toFixed(2)}%)
+                    </span>
+                `;
+                resultImage.src = data.frame;
+            } else {
+                resultText.textContent = 'Error: ' + data.message;
+                resultText.style.color = '#dc3545';
+            }
+        } catch (error) {
+            resultText.textContent = 'Error: ' + error.message;
+            resultText.style.color = '#dc3545';
+        }
+    }
+
+    // Image upload functionality
+    const uploadArea = document.getElementById('uploadArea');
+    const imageInput = document.getElementById('imageInput');
+    
+    uploadArea.addEventListener('click', () => imageInput.click());
+    
+    uploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadArea.style.backgroundColor = '#f0f0f0';
+    });
+    
+    uploadArea.addEventListener('dragleave', () => {
+        uploadArea.style.backgroundColor = '';
+    });
+    
+    uploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadArea.style.backgroundColor = '';
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            handleImageFile(files[0]);
+        }
+    });
+    
+    imageInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+            handleImageFile(e.target.files[0]);
+        }
+    });
+    
+    function handleImageFile(file) {
+        if (!file.type.startsWith('image/')) {
+            alert('Please select a valid image file');
+            return;
+        }
+        
+        currentFileName = file.name;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            document.getElementById('previewImage').src = e.target.result;
+            document.getElementById('imagePreview').classList.remove('d-none');
+            document.getElementById('detectImage').classList.remove('d-none');
+        };
+        reader.readAsDataURL(file);
+        
+        // Store file
+        window.currentImageFile = file;
+    }
+    
+    document.getElementById('detectImage').addEventListener('click', async function() {
+        const formData = new FormData();
+        formData.append('file', window.currentImageFile);
+        
+        const resultDiv = document.getElementById('imageResult');
+        const resultText = document.getElementById('imageResultText');
+        
+        resultText.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Detecting...';
+        resultDiv.classList.remove('d-none');
+        
+        try {
+            const response = await fetch('{{ url_for("detect_image") }}', {
+                method: 'POST',
+                body: formData
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                const color = data.result === 'helmet' ? '#28a745' : '#dc3545';
+                resultText.innerHTML = `
+                    <span style="color: ${color};">
+                        <i class="fas ${data.result === 'helmet' ? 'fa-check-circle' : 'fa-times-circle'}"></i>
+                        ${data.message} (${(data.confidence * 100).toFixed(2)}%)
+                    </span>
+                `;
+                location.reload();
+            } else {
+                resultText.textContent = 'Error: ' + data.message;
+                resultText.style.color = '#dc3545';
+            }
+        } catch (error) {
+            resultText.textContent = 'Error: ' + error.message;
+            resultText.style.color = '#dc3545';
+        }
+    });
+
+    // Video upload functionality
+    const videoUploadArea = document.getElementById('videoUploadArea');
+    const videoInput = document.getElementById('videoInput');
+
+    videoUploadArea.addEventListener('click', () => videoInput.click());
+
+    videoUploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        videoUploadArea.style.backgroundColor = '#f0f0f0';
+    });
+
+    videoUploadArea.addEventListener('dragleave', () => {
+        videoUploadArea.style.backgroundColor = '';
+    });
+
+    videoUploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        videoUploadArea.style.backgroundColor = '';
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            handleVideoFile(files[0]);
+        }
+    });
+
+    videoInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+            handleVideoFile(e.target.files[0]);
+        }
+    });
+
+    function handleVideoFile(file) {
+        if (!file.type.startsWith('video/')) {
+            alert('Please select a valid video file');
+            return;
+        }
+
+        // Check file size (500MB limit)
+        if (file.size > 500 * 1024 * 1024) {
+            alert('Video file is too large. Please select a file smaller than 500MB.');
+            return;
+        }
+
+        currentFileName = file.name;
+        const videoURL = URL.createObjectURL(file);
+        document.getElementById('videoSource').src = videoURL;
+        document.getElementById('videoElement').load();
+        document.getElementById('videoPreview').classList.remove('d-none');
+        document.getElementById('detectVideo').classList.remove('d-none');
+
+        // Store file
+        window.currentVideoFile = file;
+    }
+
+    document.getElementById('detectVideo').addEventListener('click', async function() {
+        const formData = new FormData();
+        formData.append('file', window.currentVideoFile);
+
+        const resultDiv = document.getElementById('videoResult');
+        const resultContent = document.getElementById('videoResultContent');
+
+        resultContent.innerHTML = '<div class="text-center"><i class="fas fa-spinner fa-spin fa-2x"></i><br><br>Analyzing video... This may take a few minutes.</div>';
+        resultDiv.classList.remove('d-none');
+
+        // Disable button during processing
+        this.disabled = true;
+        this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+
+        try {
+            const response = await fetch('{{ url_for("detect_video") }}', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                // Create detailed results display
+                resultContent.innerHTML = `
+                    <div class="alert alert-success">
+                        <h5><i class="fas fa-check-circle"></i> Video Analysis Complete!</h5>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="card border-success">
+                                <div class="card-body text-center">
+                                    <h3 class="text-success">${data.total_helmets}</h3>
+                                    <p class="mb-0">People with Helmets</p>
+                                    <small class="text-muted">${data.helmet_percentage}% of total</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="card border-danger">
+                                <div class="card-body text-center">
+                                    <h3 class="text-danger">${data.total_no_helmets}</h3>
+                                    <p class="mb-0">People without Helmets</p>
+                                    <small class="text-muted">${data.no_helmet_percentage}% of total</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row mt-3">
+                        <div class="col-md-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h6 class="mb-0">Analysis Details</h6>
+                                </div>
+                                <div class="card-body">
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <p><strong>Total People Detected:</strong> ${data.total_people}</p>
+                                            <p><strong>Frames Processed:</strong> ${data.frames_processed}/${data.total_video_frames}</p>
+                                            <p><strong>Video FPS:</strong> ${data.fps.toFixed(1)}</p>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <p><strong>Avg Helmet Confidence:</strong> ${(data.avg_helmet_confidence * 100).toFixed(1)}%</p>
+                                            <p><strong>Avg No-Helmet Confidence:</strong> ${(data.avg_no_helmet_confidence * 100).toFixed(1)}%</p>
+                                            <p><strong>Processing Ratio:</strong> ${data.processing_ratio}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="text-center mt-3">
+                        <small class="text-muted">Detection ID: ${data.detection_id}</small>
+                    </div>
+                `;
+
+                // Reload page to update history
+                setTimeout(() => location.reload(), 3000);
+            } else {
+                resultContent.innerHTML = `
+                    <div class="alert alert-danger">
+                        <h5><i class="fas fa-exclamation-triangle"></i> Analysis Failed</h5>
+                        <p>${data.message}</p>
+                    </div>
+                `;
+            }
+        } catch (error) {
+            resultContent.innerHTML = `
+                <div class="alert alert-danger">
+                    <h5><i class="fas fa-exclamation-triangle"></i> Error</h5>
+                    <p>${error.message}</p>
+                </div>
+            `;
+        } finally {
+            // Re-enable button
+            this.disabled = false;
+            this.innerHTML = '<i class="fas fa-play-circle"></i> Analyze Video';
+        }
+    });
+</script>
+{% endblock %}
